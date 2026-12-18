@@ -668,12 +668,11 @@ class VirtualKeyboard(tk.Frame):
                 return False, "active field unavailable"
             suffix = digits[2:] if digits.startswith("20") else digits[-2:]
             suffix = suffix[:2]
-            if len(suffix) >= 2:
-                if not self._replace_entry(entry, "20" + ch):
-                    return False, "active field unavailable"
-                self._after_edit(entry)
-                return True, ""
-            if not self._replace_entry(entry, "20" + suffix + ch):
+            candidate = "20" + (ch if len(suffix) >= 2 else suffix + ch)
+            from project.core.school_year import birth_year_allowed
+            if len(candidate) == 4 and not birth_year_allowed(int(candidate)):
+                return False, "birth year outside school range"
+            if not self._replace_entry(entry, candidate):
                 return False, "active field unavailable"
             self._after_edit(entry)
             return True, ""
@@ -737,8 +736,14 @@ class VirtualKeyboard(tk.Frame):
             ch = ch.upper() if self._should_use_uppercase(entry) else ch.lower()
 
         try:
-            pos = entry.index(tk.INSERT)
+            try:
+                first, last = entry.index("sel.first"), entry.index("sel.last")
+                entry.delete(first, last)
+                pos = first
+            except tk.TclError:
+                pos = entry.index(tk.INSERT)
             entry.insert(pos, ch)
+            entry.icursor(pos + len(ch))
         except Exception:
             try:
                 entry.insert("end", ch)
@@ -814,10 +819,6 @@ class VirtualKeyboard(tk.Frame):
         # delayed FocusIn events from this call can override a later auto-advance
         # target such as year -> month. The stored active_entry is the source of
         # truth for virtual keyboard input.
-        try:
-            entry.icursor("end")
-        except Exception:
-            pass
         try:
             entry.event_generate("<<VKChanged>>")
         except Exception:

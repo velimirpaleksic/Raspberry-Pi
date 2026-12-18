@@ -43,15 +43,22 @@ class LocationRulesTests(unittest.TestCase):
         class Entry:
             def __init__(self, value):
                 self.value = value
+                self.state = "normal"
 
             def get(self):
                 return self.value
+
+            def config(self, **kwargs):
+                self.state = kwargs.get("state", self.state)
 
         place = Entry("  kasindo  ")
         municipality = Entry("")
         fake_form = type("FakeForm", (), {})()
         fake_form._suppress_field_events = False
         fake_form._auto_opstina_value = ""
+        fake_form.active_entry = None
+        fake_form._show_active_entry = lambda _entry: None
+        fake_form.ENTRY_LOCKED_BG = "#e5f5ea"
         fake_form.mjesto_entry = place
         fake_form.opstina_entry = municipality
         fake_form._normalize_title = lambda value: " ".join(
@@ -72,13 +79,20 @@ class LocationRulesTests(unittest.TestCase):
         class Entry:
             def __init__(self, value):
                 self.value = value
+                self.state = "normal"
 
             def get(self):
                 return self.value
 
+            def config(self, **kwargs):
+                self.state = kwargs.get("state", self.state)
+
         fake_form = type("FakeForm", (), {})()
         fake_form._suppress_field_events = False
         fake_form._auto_opstina_value = ""
+        fake_form.active_entry = None
+        fake_form._show_active_entry = lambda _entry: None
+        fake_form.ENTRY_LOCKED_BG = "#e5f5ea"
         fake_form.mjesto_entry = Entry("Касиндо")
         fake_form.opstina_entry = Entry("Ручно унесено")
         fake_form._normalize_title = lambda value: " ".join(

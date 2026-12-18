@@ -9,6 +9,7 @@ import unicodedata
 
 from project.core import config
 from project.core.location_rules import municipality_for_place
+from project.core.school_year import birth_year_allowed
 from project.gui import screen_ids
 from project.gui.ui_components import TouchListPicker, add_placeholder
 from project.gui.virtual_keyboard import VirtualKeyboard, log_keyboard_exception, log_keyboard_warning
@@ -30,6 +31,8 @@ class FormScreen(tk.Frame):
     ENTRY_ACTIVE_BORDER = "#000000"
     ENTRY_INVALID_BORDER = "#a11f1f"
     ENTRY_ACTIVE_BG = "#fffdf2"
+    ENTRY_LOCKED_BORDER = "#24744d"
+    ENTRY_LOCKED_BG = "#e5f5ea"
 
     def __init__(self, parent, manager=None):
         super().__init__(parent, bg="#f5f5f5")
@@ -680,6 +683,7 @@ class FormScreen(tk.Frame):
         self.opstina_entry.bind("<<VKChanged>>", self._track_manual_municipality, add=True)
 
         self.godina_entry.bind("<FocusIn>", self._on_year_focus_in, add=True)
+        self.godina_entry.bind("<ButtonPress-1>", self._year_touch, add=True)
         self.godina_entry.bind("<KeyPress>", self._guard_year_keypress, add=True)
         self.godina_entry.bind("<KeyRelease>", self._on_year_input, add=True)
         self.godina_entry.bind("<<Paste>>", lambda e: self.after_idle(lambda: self._on_year_input(e)), add=True)
@@ -701,6 +705,9 @@ class FormScreen(tk.Frame):
     def _remember_active_entry(self, event=None):
         entry = getattr(event, "widget", None)
         if isinstance(entry, tk.Entry):
+            if entry is self.opstina_entry and municipality_for_place(self.mjesto_entry.get()):
+                self._focus_entry(self.mjesto_entry)
+                return "break"
             self.active_entry = entry
             self._last_text_entry = entry
             self._show_active_entry(entry)
@@ -735,6 +742,8 @@ class FormScreen(tk.Frame):
         return False
 
     def _focus_entry(self, entry: tk.Entry) -> None:
+        if entry is self.opstina_entry and municipality_for_place(self.mjesto_entry.get()):
+            entry = self.mjesto_entry
         if not self._entry_is_available(entry):
             log_keyboard_warning(f"[VK] Cannot focus missing entry: {entry!r}")
             return
@@ -781,6 +790,10 @@ class FormScreen(tk.Frame):
             if not isinstance(entry, tk.Entry):
                 continue
             try:
+                if entry is self.opstina_entry and municipality_for_place(self.mjesto_entry.get()):
+                    entry.config(highlightthickness=2, highlightbackground=self.ENTRY_LOCKED_BORDER,
+                                 highlightcolor=self.ENTRY_LOCKED_BORDER, bg=self.ENTRY_LOCKED_BG)
+                    continue
                 if active is entry:
                     entry.config(
                         highlightthickness=2,
@@ -882,16 +895,25 @@ class FormScreen(tk.Frame):
         current = "" if current_raw == config.OPSTINA_PLACEHOLDER else self._normalize_title(current_raw)
 
         if mapped:
-            if force or not current or current == self._auto_opstina_value:
+            self.opstina_entry.config(state="normal")
+            if force or current != mapped:
                 self._set_entry_text(self.opstina_entry, mapped, placeholder=config.OPSTINA_PLACEHOLDER)
-                self._auto_opstina_value = mapped
+            self._auto_opstina_value = mapped
+            self.opstina_entry.config(state="disabled", disabledforeground="#174b32",
+                                      disabledbackground=self.ENTRY_LOCKED_BG)
+            if self.active_entry is self.opstina_entry:
+                self._focus_entry(self.mjesto_entry)
+            self._show_active_entry(self.active_entry)
             return mapped
+
+        self.opstina_entry.config(state="normal")
 
         # If the user changes an automatically mapped place to an unknown one,
         # remove only our old automatic value. Never overwrite a manual value.
         if self._auto_opstina_value and current == self._auto_opstina_value:
             self._set_entry_text(self.opstina_entry, "", placeholder=config.OPSTINA_PLACEHOLDER)
         self._auto_opstina_value = ""
+        self._show_active_entry(self.active_entry)
         return ""
 
     def _is_letter_for_name(self, ch: str) -> bool:
@@ -1042,6 +1064,8 @@ class FormScreen(tk.Frame):
         if field_key == "godina":
             suffix = digits[2:] if digits.startswith("20") else (digits[-2:] if len(digits) > 2 else digits)
             cleaned = "20" + suffix[:2]
+            if len(cleaned) == 4 and not birth_year_allowed(int(cleaned)):
+                cleaned = cleaned[:3]
         else:
             cleaned = digits[:2]
 
@@ -1109,6 +1133,9 @@ class FormScreen(tk.Frame):
                 pass
             digits = "".join(c for c in entry.get() if c.isdigit())
             suffix = digits[2:] if digits.startswith("20") else digits[-2:]
+            candidate = "20" + (char if len(suffix) >= 2 else suffix + char)
+            if len(candidate) == 4 and not birth_year_allowed(int(candidate)):
+                return "break"
             has_selection = self._entry_has_selection(entry)
             if len(suffix) >= 2 and not has_selection:
                 self._set_entry_text(entry, "20" + char)
@@ -1157,6 +1184,11 @@ class FormScreen(tk.Frame):
             current = "20" + current[-2:]
         self.godina_var.set(current[:4] or "20")
         self._focus_entry(self.godina_entry)
+
+    def _year_touch(self, event=None):
+        self._remember_active_entry(event)
+        self.godina_entry.icursor("end")
+        return "break"
 
     def _on_year_input(self, event=None):
         try:
@@ -1316,6 +1348,7 @@ class FormScreen(tk.Frame):
 
     def _reset_form(self) -> None:
         self._auto_opstina_value = ""
+        self.opstina_entry.config(state="normal")
         self._clear_validation()
         for var in (
             self.ime_var,
@@ -1343,6 +1376,7 @@ class FormScreen(tk.Frame):
             self.kbd.set_active_entry(self.ime_entry)
 
     def _apply_form_data(self, data: dict) -> None:
+        self.opstina_entry.config(state="normal")
         ime_ucenika = str(data.get("ime_ucenika") or "").strip()
         prezime = str(data.get("prezime") or "").strip()
         if not ime_ucenika and not prezime:
@@ -1386,7 +1420,7 @@ class FormScreen(tk.Frame):
             return None, "Датум рођења није исправан."
         if not 2000 <= year <= 2099:
             return None, "Година рођења мора бити од 2000 до 2099."
-        if year_raw not in self._student_birth_years():
+        if not birth_year_allowed(year):
             return None, "Година рођења није у дозвољеном распону за ученике."
         if not 1 <= month <= 12:
             return None, "Мјесец мора бити од 1 до 12."

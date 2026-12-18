@@ -15,3 +15,9 @@ def school_year_for_date(value: dt.date | dt.datetime | None = None) -> str:
 
 def current_school_year() -> str:
     return school_year_for_date()
+
+
+def birth_year_allowed(year: int, today: dt.date | None = None) -> bool:
+    """Birth cohorts for secondary school: ages 13 through 21 by calendar year."""
+    current = (today or dt.date.today()).year
+    return current - 21 <= year <= current - 13

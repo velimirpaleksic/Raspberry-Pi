@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from project.core import admin_auth
 from project.core import config
 from project.core import runtime_settings
-from project.core.school_year import school_year_for_date
+from project.core.school_year import birth_year_allowed, school_year_for_date
 from project.gui.screens.c_form import FormScreen
 from project.gui.screens.g_admin import AdminScreen, notify_admin_self_test_failure
 from project.gui.screens.f_done import format_secretary_time_saved
@@ -20,6 +20,12 @@ from project.utils.network_status import ConnectivityGate, _split_nmcli_escaped
 
 
 class SchoolYearTests(unittest.TestCase):
+    def test_secondary_school_birth_cohort_moves_with_calendar_year(self):
+        self.assertTrue(birth_year_allowed(2013, dt.date(2026, 12, 18)))
+        self.assertFalse(birth_year_allowed(2014, dt.date(2026, 12, 18)))
+        self.assertTrue(birth_year_allowed(2014, dt.date(2027, 1, 1)))
+        self.assertFalse(birth_year_allowed(2004, dt.date(2026, 12, 18)))
+
     def test_rollover_is_first_of_september(self):
         self.assertEqual(school_year_for_date(dt.date(2026, 8, 31)), "2025/2026")
         self.assertEqual(school_year_for_date(dt.date(2026, 9, 1)), "2026/2027")
